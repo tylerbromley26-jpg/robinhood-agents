@@ -51,7 +51,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("basis")
-    b.add_argument("action", choices=["add", "show"])
+    b.add_argument("action", choices=["add", "show", "reset", "pending", "close"])
     b.add_argument("value", nargs="?", type=float)
     e = sub.add_parser("eval")
     e.add_argument("--mark", type=float, required=True)
@@ -63,6 +63,23 @@ def main():
 
     if o.cmd == "basis":
         data = load_basis()
+        pend = os.path.join("logs", "btc_basis_pending.json")
+        if o.action == "reset":
+            data = []
+            os.makedirs("logs", exist_ok=True)
+            json.dump(data, open(BASIS, "w"))
+        if o.action == "pending":  # value = Robinhood mark sampled ~30s before close
+            os.makedirs("logs", exist_ok=True)
+            json.dump({"mark": o.value}, open(pend, "w"))
+            print(json.dumps({"pending_mark": o.value}))
+            return
+        if o.action == "close":  # value = the new window's target (BRTI 60s average)
+            try:
+                m = json.load(open(pend))["mark"]
+            except (OSError, ValueError, KeyError):
+                sys.exit(json.dumps({"error": "no pending mark"}))
+            os.remove(pend)
+            o.value, o.action = round(m - o.value, 2), "add"
         if o.action == "add":
             data = (data + [o.value])[-40:]
             os.makedirs("logs", exist_ok=True)
@@ -78,7 +95,10 @@ def main():
     data = load_basis()
     mean_b = statistics.mean(data) if data else 0.0
     sd_b = statistics.stdev(data) if len(data) > 1 else None
-    band = max(2 * sd_b, 25.0) if sd_b is not None else max(abs(mean_b), 50.0)
+    if sd_b is None:
+        band = max(abs(mean_b), 50.0)
+    else:
+        band = max(2 * sd_b / math.sqrt(len(data)) + 10.0, 15.0)  # 2 SE of mean + $10 drift allowance
     spot = o.mark - mean_b
     spots = [spot - band, spot, spot + band]
 

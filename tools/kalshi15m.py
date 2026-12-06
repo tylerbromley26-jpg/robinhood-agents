@@ -11,6 +11,8 @@ where the target is the 60-second BRTI average before the window opened.
   python3 tools/kalshi15m.py --watch    # one line per event, for a background monitor:
                                         #   OPEN   when a new window opens
                                         #   CHECK  at 8 and 4 minutes before close
+                                        #   BASIS  ~30s before close: sample the Robinhood mark
+                                        #          (the midpoint of the settlement average)
                                         #   ERROR  when the API fails 3 times in a row
 """
 import json
@@ -87,7 +89,12 @@ def watch():
                     fired.add(t)
                     print(f"CHECK {c['ticker']} minutes_left={c['minutes_left']} target={c['target']} "
                           f"yes={c['yes_bid']}/{c['yes_ask']} no={c['no_bid']}/{c['no_ask']}", flush=True)
-        time.sleep(15)
+            if "basis" not in fired and 0.25 < c["minutes_left"] <= 0.65:
+                fired.add("basis")
+                print(f"BASIS {c['ticker']} minutes_left={c['minutes_left']} "
+                      f"(quote the Robinhood mark now; next window's target is the 60s BRTI average ending at close)",
+                      flush=True)
+        time.sleep(5 if c and c["minutes_left"] <= 1.2 else 15)
 
 
 if __name__ == "__main__":
