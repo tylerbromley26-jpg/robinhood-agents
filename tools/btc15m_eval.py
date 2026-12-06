@@ -59,6 +59,10 @@ def main():
     e.add_argument("--equity", type=float, required=True)
     e.add_argument("--risk-pct", type=float, default=0.01)
     e.add_argument("--kelly", type=float, default=0.25)
+    e.add_argument("--hv-scale", type=float, default=1.75,
+                   help="also price every --hv scaled by this factor (kept alongside the raw HVs, so it only widens "
+                        "the worst-case range). 1.75 from the first 48 settled calls: raw scanner HV was overconfident "
+                        "(model said <10%%, YES happened 33%%); x1.75-2.0 minimised Brier and log loss. 1 disables.")
     o = ap.parse_args()
 
     if o.cmd == "basis":
@@ -115,11 +119,16 @@ def main():
         print(json.dumps(out, indent=2))
         return
 
+    hvs = list(o.hv)
+    if o.hv_scale and o.hv_scale != 1.0:
+        for h in o.hv:
+            v, bar = h.split(":")
+            hvs.append(f"{float(v) * o.hv_scale:.4f}:{bar}")
     lo, hi, med = 1.0, 0.0, []
     for s in spots:
         r = run([os.path.join(HERE, "eventcalc.py"), "--spot", str(s), "--above", str(k["target"]),
                  "--minutes", str(M), "--settle-avg-sec", "60", "--yes", "0.5",
-                 *sum([["--hv", h] for h in o.hv], [])])
+                 *sum([["--hv", h] for h in hvs], [])])
         lo, hi = min(lo, r["p_yes_range"][0]), max(hi, r["p_yes_range"][1])
         med.append(r["p_yes_median"])
     ya, na = k["yes_ask"], k["no_ask"]

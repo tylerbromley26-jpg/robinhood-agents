@@ -19,6 +19,8 @@ market-scanner  ──►  options-strategist  ──►  option-trade-executor
 - `.claude/agents/*.md`: the agents
 - `.claude/risk-policy.md`: **your hard limits** (risk per trade, total risk, allowed structures, entry filters, exits). Edit the numbers; every agent obeys them.
 - `tools/eventcalc.py`: event-contract fair value. Driftless log-price under 365- and 252-day vol annualization × normal and Student-t(4) tails; worst-case edge; capped Kelly sizing.
+- `tools/kalshi15m.py`: live Kalshi KXBTC15M market (target, time left, YES/NO prices); `--watch [--resume]` emits OPEN / CHECK (8 and 4 min left) / BASIS events for a background monitor. Retries on rate limits.
+- `tools/btc15m_eval.py`: one-shot YES / NO / NO TRADE call on the live 15-minute market from the Robinhood mark + scanner HV. Tracks the Robinhood-vs-BRTI price gap (`basis pending|close`). Prices raw HV **and** HV × 1.75 (`--hv-scale`), because the first 48 settled calls showed raw HV was overconfident about late reversals.
 - `tools/eventlog.py`: logs every evaluation (`add`), settles it (`resolve`), and scores the model (`report`: Brier score vs the market, calibration buckets, realized P/L). Writes to `logs/` (git-ignored).
 - `tools/futcalc.py`: futures sizing with CME contract specs (for a future futures agent; Robinhood MCP can't place futures orders yet).
 - `tools/optcalc.py`: Black-Scholes pricing and greeks, plus payoff integration over a lognormal distribution. Gives exact max P/L, breakevens, probability of profit, and expected value under implied and realized vol. Standard library only. Checked against textbook values.
