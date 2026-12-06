@@ -8,7 +8,8 @@ Contract: YES if the 60-second average of CF Benchmarks' BRTI before close is >=
 where the target is the 60-second BRTI average before the window opened.
 
   python3 tools/kalshi15m.py            # current open market as JSON
-  python3 tools/kalshi15m.py --watch    # one line per event, for a background monitor:
+  python3 tools/kalshi15m.py --watch [--resume]   # --resume: skip the current window's past events
+                                        # one line per event, for a background monitor:
                                         #   OPEN   when a new window opens
                                         #   CHECK  at 8 and 4 minutes before close
                                         #   BASIS  ~30s before close: sample the Robinhood mark
@@ -74,7 +75,8 @@ def current():
     }
 
 
-def watch():
+def watch(resume=False):
+    """resume=True: on restart, stay silent about the current window's OPEN and any checks already past."""
     seen_open, fired, fails = None, set(), 0
     while True:
         try:
@@ -87,7 +89,11 @@ def watch():
             time.sleep(20)
             continue
         if c:
-            if c["ticker"] != seen_open:
+            if c["ticker"] != seen_open and resume:
+                resume = False
+                seen_open = c["ticker"]
+                fired = {t for t in CHECK_AT_MIN_LEFT if c["minutes_left"] <= t}
+            elif c["ticker"] != seen_open:
                 seen_open = c["ticker"]
                 fired = set()
                 print(f"OPEN {c['ticker']} target={c['target']} close={c['close_time']} "
@@ -107,7 +113,7 @@ def watch():
 
 if __name__ == "__main__":
     if "--watch" in sys.argv:
-        watch()
+        watch(resume="--resume" in sys.argv)
     else:
         c = current()
         print(json.dumps(c, indent=2) if c else json.dumps({"error": "no open KXBTC15M market"}))
