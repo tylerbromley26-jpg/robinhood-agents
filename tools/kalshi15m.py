@@ -18,6 +18,7 @@ where the target is the 60-second BRTI average before the window opened.
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
@@ -26,10 +27,17 @@ SERIES = "KXBTC15M"
 CHECK_AT_MIN_LEFT = (8.0, 4.0)
 
 
-def get(path):
+def get(path, tries=4):
+    """GET with retry: HTTP 429 (rate limit) and 5xx back off 2, 4, 8 s; other errors raise at once."""
     req = urllib.request.Request(API + path, headers={"Accept": "application/json", "User-Agent": "rh-agents/1.0"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.load(r)
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if i == tries - 1 or not (e.code == 429 or e.code >= 500):
+                raise
+            time.sleep(2 ** (i + 1))
 
 
 def f(x):
