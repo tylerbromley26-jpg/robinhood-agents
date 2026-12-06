@@ -95,6 +95,8 @@ def main():
     ap.add_argument("--yes", type=float, required=True)
     ap.add_argument("--no", type=float)
     ap.add_argument("--fee", type=float, default=0.0)
+    ap.add_argument("--settle-avg-sec", type=float, default=0.0,
+                    help="settlement is an average over the last N seconds (Kalshi KXBTC15M: 60)")
     ap.add_argument("--min-edge", type=float, default=0.03, help="required edge per $1 contract after fees")
     ap.add_argument("--equity", type=float)
     ap.add_argument("--risk-pct", type=float, default=0.02)
@@ -124,8 +126,13 @@ def main():
     if not sigmas:
         sys.exit(json.dumps({"error": "give at least one --hv, --atr or --sigma-min"}))
 
+    # An average over the final window of length w has variance sigma^2 * (T - 2w/3)
+    # (Brownian motion), so the effective horizon is shorter than the time to close.
+    w = a.settle_avg_sec / 60.0
+    t_eff = a.minutes - (2.0 / 3.0) * min(w, a.minutes) if w > 0 else a.minutes
+
     def p_yes(sig_min, dist):
-        st = sig_min * math.sqrt(a.minutes)
+        st = sig_min * math.sqrt(t_eff)
         if a.above is not None:
             return prob_above(a.spot, a.above, st, dist)
         if a.below is not None:
@@ -137,7 +144,7 @@ def main():
     for name, sm in sigmas:
         for dist in ("normal", "t4"):
             grid.append({"sigma_source": name, "dist": dist, "sigma_per_min_pct": round(sm * 100, 5),
-                         "move_1sd_$": round(a.spot * sm * math.sqrt(a.minutes), 2),
+                         "move_1sd_$": round(a.spot * sm * math.sqrt(t_eff), 2),
                          "p_yes": round(p_yes(sm, dist), 4)})
     ps = [r["p_yes"] for r in grid]
     p_lo, p_hi = min(ps), max(ps)
@@ -155,7 +162,7 @@ def main():
         "inputs": {"spot": a.spot, "contract": ("above %g" % a.above if a.above is not None else
                                                 "below %g" % a.below if a.below is not None else
                                                 "between %g and %g" % tuple(sorted(a.between))),
-                   "minutes": a.minutes, "yes": a.yes, "no": round(no_price, 4), "fee": a.fee},
+                   "minutes": a.minutes, "effective_minutes": round(t_eff, 3), "yes": a.yes, "no": round(no_price, 4), "fee": a.fee},
         "distance_to_strike_pct": round(((a.above or a.below or sum(a.between) / 2) / a.spot - 1) * 100, 4),
         "p_yes_range": [p_lo, p_hi],
         "p_yes_median": round(sorted(ps)[len(ps) // 2], 4),
