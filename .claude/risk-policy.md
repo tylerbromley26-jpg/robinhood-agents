@@ -49,3 +49,22 @@ Every agent reads this file before recommending or executing a trade. These are
 ## If data is missing
 If any required number (quote, OI, IV, HV, equity) is unavailable, the agent says so and makes
 **no** recommendation for that trade. It never fills the gap with an estimate.
+
+## BTC event contracts (short-dated binaries: YES/NO pays $1)
+Used by `btc-event-signal`. Every contract can go to $0, so cost = max loss.
+| Limit | standard | aggressive |
+|---|---|---|
+| Max cost per signal (all contracts in it) | 1% of equity | 3% of equity |
+| Max open event positions at once | 2 | 4 |
+| Daily loss stop (realized, all event trades) | 3% of equity | 6% of equity |
+| Sizing | min(cap above, 0.25 × Kelly) | min(cap above, 0.5 × Kelly) |
+
+Entry filters (all required):
+- Worst-case edge after fees ≥ **$0.03 per $1 contract** under every volatility model in `tools/eventcalc.py`.
+- Time to settlement between **3 and 60 minutes**. Under 3 minutes, quote latency dominates.
+- Worst-case probability for the chosen side between **0.10 and 0.90**. Model-sensitive tails are skipped.
+- Market overround (YES + NO − 1) ≤ 0.06.
+- BTC quote no older than 15 seconds. The settlement time and contract prices must come from the user's
+  screen. The agent can't see event markets and never assumes them.
+- Every evaluation is logged with `tools/eventlog.py`, including ones that don't trade. Until at least 50 resolved
+  rows show the model's Brier score beating the market's, signals are labeled **UNPROVEN**.
