@@ -110,7 +110,7 @@ def watch(resume=False):
                 resume = False
                 seen_open = c["ticker"]
                 fired = {t for t in CHECK_AT_MIN_LEFT if c["minutes_left"] <= t}
-            elif c["ticker"] != seen_open:
+            elif c["ticker"] != seen_open and c["target"] is not None:  # target can post seconds after open
                 seen_open = c["ticker"]
                 fired = set()
                 print(f"OPEN {c['ticker']} target={c['target']} close={c['close_time']} "
