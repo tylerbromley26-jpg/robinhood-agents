@@ -59,6 +59,17 @@ def current():
         m = get(f"/markets/{m['ticker']}").get("market") or m
     except Exception:
         pass
+    # Freshest of all: the orderbook itself (both summary endpoints trail it by seconds, and quotes
+    # move ~10c in seconds near the strike). Best YES ask = 1 - best NO bid, and vice versa.
+    try:
+        ob = get(f"/markets/{m['ticker']}/orderbook").get("orderbook_fp") or {}
+        yb = max((float(p) for p, _ in ob.get("yes_dollars") or []), default=None)
+        nb = max((float(p) for p, _ in ob.get("no_dollars") or []), default=None)
+        if yb is not None and nb is not None:
+            m = dict(m, yes_bid_dollars=yb, no_bid_dollars=nb,
+                     yes_ask_dollars=round(1 - nb, 4), no_ask_dollars=round(1 - yb, 4))
+    except Exception:
+        pass
     now = datetime.now(timezone.utc)
     close = datetime.fromisoformat(m["close_time"].replace("Z", "+00:00"))
     opened = datetime.fromisoformat(m["open_time"].replace("Z", "+00:00"))
