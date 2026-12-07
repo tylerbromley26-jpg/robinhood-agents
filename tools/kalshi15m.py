@@ -53,6 +53,12 @@ def current():
     if not ms:
         return None
     m = sorted(ms, key=lambda x: x["close_time"])[0]
+    # The list endpoint's prices can lag by minutes (seen 67c listed vs 89c live). Re-read the
+    # single-market endpoint, which matches the live orderbook, for every price we act on.
+    try:
+        m = get(f"/markets/{m['ticker']}").get("market") or m
+    except Exception:
+        pass
     now = datetime.now(timezone.utc)
     close = datetime.fromisoformat(m["close_time"].replace("Z", "+00:00"))
     opened = datetime.fromisoformat(m["open_time"].replace("Z", "+00:00"))
